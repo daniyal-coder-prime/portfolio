@@ -1,0 +1,230 @@
+{
+  "name": "Sender domain health check",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Sender domain health check\nChecks SPF, DKIM and DMARC for each sending domain once a week. Posts to Slack only when a domain gets worse, or on the first run if something is missing.\n\n**Set up**\n1. Open *Build DNS queries* and list your domains and DKIM selector.\n2. Open *Post to Slack* and paste your Slack incoming webhook URL.\n3. Activate the workflow. The week-on-week comparison only saves on scheduled runs.",
+        "width": 460,
+        "height": 300
+      },
+      "id": "56c9d043-0cc4-4042-a4f6-0fc59e1a3c9c",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "a0b8581e-a91d-4bac-bffa-8e7885c87116",
+      "name": "Every Monday 9am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Edit these two values.\nconst DOMAINS = ['example.com'];\nconst DKIM_SELECTOR = 'google';\n\nconst queries = [];\nfor (const domain of DOMAINS) {\n  queries.push({ domain, check: 'spf', name: domain });\n  queries.push({ domain, check: 'dmarc', name: `_dmarc.${domain}` });\n  queries.push({ domain, check: 'dkim', name: `${DKIM_SELECTOR}._domainkey.${domain}` });\n}\nreturn queries.map((q) => ({ json: q }));"
+      },
+      "id": "9fa3f73a-85cd-4058-b6e8-6d13fc1e1171",
+      "name": "Build DNS queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://cloudflare-dns.com/dns-query",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "name",
+              "value": "={{ $json.name }}"
+            },
+            {
+              "name": "type",
+              "value": "TXT"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "accept",
+              "value": "application/dns-json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "92586f77-e192-4f01-90b1-4c7b0e15bdfe",
+      "name": "DNS lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// One DNS answer per query, in the same order as the queries.\nconst queries = $('Build DNS queries').all();\nconst answers = $input.all();\nconst byDomain = {};\n\nanswers.forEach((item, i) => {\n  const q = queries[i].json;\n  let body = item.json || {};\n  if (typeof body.data === 'string') {\n    try { body = JSON.parse(body.data); } catch (e) { body = {}; }\n  }\n  const records = (body.Answer || []).map((a) =>\n    String(a.data).replace(/\"\\s+\"/g, '').replace(/^\"|\"$/g, '')\n  );\n\n  if (!byDomain[q.domain]) {\n    byDomain[q.domain] = { domain: q.domain, spf: 'missing', dkim: 'missing', dmarc: 'missing', notes: [] };\n  }\n  const d = byDomain[q.domain];\n\n  if (q.check === 'spf') {\n    const spf = records.find((r) => r.toLowerCase().startsWith('v=spf1'));\n    if (spf) {\n      d.spf = /[-~]all\\b/.test(spf) ? 'pass' : 'weak';\n      if (d.spf === 'weak') d.notes.push('SPF does not end in -all or ~all');\n    }\n  }\n  if (q.check === 'dkim' && records.some((r) => /v=DKIM1|\\bp=/i.test(r))) {\n    d.dkim = 'pass';\n  }\n  if (q.check === 'dmarc') {\n    const dmarc = records.find((r) => r.toLowerCase().startsWith('v=dmarc1'));\n    if (dmarc) {\n      const policy = ((dmarc.match(/\\bp=(\\w+)/i) || [])[1] || 'none').toLowerCase();\n      d.dmarc = policy === 'none' ? 'weak' : 'pass';\n      if (d.dmarc === 'weak') d.notes.push('DMARC policy is none');\n    }\n  }\n});\n\nconst points = { pass: 2, weak: 1, missing: 0 };\nreturn Object.values(byDomain).map((d) => ({\n  json: { ...d, score: points[d.spf] + points[d.dkim] + points[d.dmarc] },\n}));"
+      },
+      "id": "dc098a30-a174-4338-b86b-67fc7df46f84",
+      "name": "Grade each domain",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Remembers last week's score per domain. Static data is saved on scheduled runs,\n// not on manual test runs.\nconst store = $getWorkflowStaticData('global');\nconst last = store.scores || {};\nconst next = {};\n\nconst results = $input.all().map((item) => {\n  const d = item.json;\n  const before = last[d.domain];\n  next[d.domain] = d.score;\n  return {\n    ...d,\n    previousScore: before === undefined ? null : before,\n    worse: before !== undefined && d.score < before,\n    firstRunWithGaps: before === undefined && d.score < 6,\n  };\n});\nstore.scores = next;\n\nconst flagged = results.filter((d) => d.worse || d.firstRunWithGaps);\nconst lines = results.map((d) => {\n  const label = d.worse ? 'WORSE' : d.score === 6 ? 'OK' : 'CHECK';\n  const notes = d.notes.length ? ` (${d.notes.join('; ')})` : '';\n  return `${label}  ${d.domain}  SPF ${d.spf}, DKIM ${d.dkim}, DMARC ${d.dmarc}${notes}`;\n});\n\nreturn [{\n  json: {\n    alert: flagged.length > 0,\n    flagged: flagged.length,\n    text: `Sender domain health\\n${lines.join('\\n')}`,\n    results,\n  },\n}];"
+      },
+      "id": "9c7c5b53-e97e-449f-864d-6b5dd125807f",
+      "name": "Compare with last run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.alert }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "5845c85d-9c71-4fc8-b83f-c91eae8c70cd",
+      "name": "Anything to report?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REPLACE/WITH/YOUR-WEBHOOK",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {}
+      },
+      "id": "58ded6e0-a1e5-4726-87ea-4fe128552513",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday 9am": {
+      "main": [
+        [
+          {
+            "node": "Build DNS queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build DNS queries": {
+      "main": [
+        [
+          {
+            "node": "DNS lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DNS lookup": {
+      "main": [
+        [
+          {
+            "node": "Grade each domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grade each domain": {
+      "main": [
+        [
+          {
+            "node": "Compare with last run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare with last run": {
+      "main": [
+        [
+          {
+            "node": "Anything to report?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything to report?": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

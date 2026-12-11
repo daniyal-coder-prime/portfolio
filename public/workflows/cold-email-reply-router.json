@@ -1,0 +1,268 @@
+{
+  "name": "Cold email reply router",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Cold email reply router\nReads each reply to an outreach email, labels the intent with an LLM, alerts sales in Slack for interested replies, and records the status of every reply in Airtable.\n\n**Set up**\n1. Point your sending tool's reply webhook at the *Reply webhook* URL.\n2. *Classify intent*: add a Header Auth credential, name `Authorization`, value `Bearer <OpenAI key>`. Change the model name if you use another one.\n3. *Update CRM*: add a Header Auth credential with your Airtable token, and replace BASE_ID and the table name. The table needs the fields Email, Name, Status, Last reply, Reply reason.\n4. *Alert sales in Slack*: paste your Slack incoming webhook URL.",
+        "width": 520,
+        "height": 380
+      },
+      "id": "f5b43c25-f8b2-4d86-a19e-1442f203354d",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cold-email-reply",
+        "options": {}
+      },
+      "id": "9ee0e99c-1d17-41f9-9674-8daf9d520535",
+      "name": "Reply webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -220,
+        0
+      ],
+      "webhookId": "a7dd553d-c20d-4242-897f-a2467f2879c0"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Accepts the reply payload from any sending tool that can post a webhook.\nconst input = $input.first().json;\nconst body = input.body || input;\n\nconst raw = String(body.text || body.reply_text || body.body || '');\nconst text = raw.split(/\\nOn .* wrote:|\\n>/)[0].trim().slice(0, 4000);\n\nreturn [{\n  json: {\n    email: String(body.from_email || body.email || '').trim().toLowerCase(),\n    name: body.from_name || body.name || '',\n    subject: body.subject || '',\n    text,\n  },\n}];"
+      },
+      "id": "90859628-a6f8-41c7-bc07-9c22e038ffb7",
+      "name": "Normalise reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', response_format: { type: 'json_object' }, messages: [ { role: 'system', content: 'You sort replies to cold outreach emails. Answer with JSON only: {\"label\": one of interested, not_interested, out_of_office, unsubscribe, \"reason\": a short phrase}. Use interested only when the person asks a question, asks for a call, or asks for pricing.' }, { role: 'user', content: 'Subject: ' + $json.subject + '\\n\\n' + $json.text } ] }) }}",
+        "options": {}
+      },
+      "id": "e8832608-8774-47f1-9b7e-a587335d68fe",
+      "name": "Classify intent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the model answer into one safe label and a CRM status.\nconst reply = $('Normalise reply').first().json;\nconst response = $input.first().json;\n\nlet parsed = {};\ntry {\n  parsed = JSON.parse(response.choices[0].message.content);\n} catch (e) {\n  parsed = {};\n}\n\nconst allowed = ['interested', 'not_interested', 'out_of_office', 'unsubscribe'];\nconst label = allowed.includes(parsed.label) ? parsed.label : 'needs_review';\nconst status = {\n  interested: 'Interested',\n  not_interested: 'Not interested',\n  out_of_office: 'Out of office',\n  unsubscribe: 'Unsubscribed',\n  needs_review: 'Needs review',\n}[label];\n\nreturn [{ json: { ...reply, label, status, reason: String(parsed.reason || '').slice(0, 300) } }];"
+      },
+      "id": "8c0c8d46-eb33-4925-b7d9-e7b5d8ebe236",
+      "name": "Read label",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $json.label }}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "interested"
+            },
+            {
+              "value2": "out_of_office",
+              "output": 1
+            },
+            {
+              "value2": "unsubscribe",
+              "output": 2
+            }
+          ]
+        },
+        "fallbackOutput": 3
+      },
+      "id": "6c14ad3a-6061-4b1e-bc4d-7f0e2932716f",
+      "name": "Route by intent",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REPLACE/WITH/YOUR-WEBHOOK",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: 'Interested reply from ' + ($json.name || $json.email) + ' <' + $json.email + '>\\n' + $json.reason + '\\n\\n' + $json.text.slice(0, 600) }) }}",
+        "options": {}
+      },
+      "id": "a4ef3ded-eeec-456f-adfb-930fb7819e14",
+      "name": "Alert sales in Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Slack returns its own response, so pass the reply on to the CRM step.\nreturn [{ json: $('Read label').first().json }];"
+      },
+      "id": "aa9e065a-78e0-43d5-bf86-71876641e6f2",
+      "name": "Keep reply data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "PATCH",
+        "url": "https://api.airtable.com/v0/BASE_ID/Leads",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ performUpsert: { fieldsToMergeOn: ['Email'] }, records: [ { fields: { Email: $json.email, Name: $json.name, Status: $json.status, 'Last reply': $json.text, 'Reply reason': $json.reason } } ] }) }}",
+        "options": {}
+      },
+      "id": "7760b5ac-eefb-465e-aa48-6ab9829ec0fe",
+      "name": "Update CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Reply webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalise reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise reply": {
+      "main": [
+        [
+          {
+            "node": "Classify intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify intent": {
+      "main": [
+        [
+          {
+            "node": "Read label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read label": {
+      "main": [
+        [
+          {
+            "node": "Route by intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by intent": {
+      "main": [
+        [
+          {
+            "node": "Alert sales in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update CRM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update CRM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert sales in Slack": {
+      "main": [
+        [
+          {
+            "node": "Keep reply data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep reply data": {
+      "main": [
+        [
+          {
+            "node": "Update CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,414 @@
+---
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import '../styles/global.css';
+
+import SignalGraph from '../components/SignalGraph.tsx';
+import RunPlayer from '../components/RunPlayer.tsx';
+import Glyph from '../components/Glyph.astro';
+import PipelineStory from '../components/PipelineStory.tsx';
+import {
+  person,
+  heroRuns,
+  automations,
+  platforms,
+  personalProjects,
+  method,
+  toolbox,
+  experience,
+  education,
+} from '../data/content';
+
+const title = `${person.name} | Marketing automation specialist`;
+const description =
+  'Marketing automation specialist and technical VA. n8n, Zapier, Make and GoHighLevel workflows, CRM integrations, cold email infrastructure and ad tracking.';
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: person.name,
+  jobTitle: 'Marketing Automation Specialist',
+  email: `mailto:${person.email}`,
+  address: { '@type': 'PostalAddress', addressLocality: 'Karachi', addressCountry: 'PK' },
+  sameAs: [person.github],
+};
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#f4f5f0" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    <script is:inline>
+      (function () {
+        var root = document.documentElement;
+        try {
+          if (localStorage.getItem('theme') === 'dark') root.dataset.theme = 'dark';
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="nav">
+      <div class="wrap nav-inner">
+        <a class="brand" href="#top">
+          <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="5" cy="12" r="3" fill="currentColor"></circle>
+            <circle cx="19" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="2"></circle>
+            <circle cx="19" cy="19" r="3" fill="none" stroke="currentColor" stroke-width="2"></circle>
+            <path d="M8 12h4m0 0c2 0 2-7 4-7m-4 7c2 0 2 7 4 7" fill="none" stroke="currentColor" stroke-width="2"></path>
+          </svg>
+          {person.name}
+        </a>
+        <nav class="nav-links" aria-label="Sections">
+          <a href="#automations">Automations</a>
+          <a href="#platforms">Platforms</a>
+          <a href="#projects">Projects</a>
+          <a href="#experience">Experience</a>
+          <a href="#contact">Contact</a>
+        </nav>
+        <div class="nav-actions">
+          <button class="icon-btn" type="button" id="theme-toggle" aria-label="Switch colour theme">
+            <svg class="theme-icon-light" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+              <path d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7z" fill="currentColor"></path>
+            </svg>
+            <svg class="theme-icon-dark" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+              <circle cx="10" cy="10" r="4" fill="currentColor"></circle>
+              <path d="M10 1.5v2.5M10 16v2.5M1.5 10H4M16 10h2.5M4 4l1.8 1.8M14.2 14.2L16 16M4 16l1.8-1.8M14.2 5.8L16 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path>
+            </svg>
+          </button>
+          <a class="btn btn-primary" href={`mailto:${person.email}`}>Email me</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="canvas">
+      <div class="rail" aria-hidden="true"><span></span></div>
+
+      <section class="hero" id="top">
+        <div class="wrap hero-grid">
+          <div>
+            <p class="hero-role">{person.role}</p>
+            <h1>I build automations that <em>run quietly</em> in the background.</h1>
+            <p class="hero-intro">{person.intro}</p>
+            <div class="hero-cta">
+              <a class="btn btn-primary" href={`mailto:${person.email}`}>Email Daniyal</a>
+              <a class="btn btn-ghost" href="#automations">See the automations</a>
+            </div>
+            <p class="hero-meta">
+              Based in {person.location}. Works remote.
+            </p>
+          </div>
+          <RunPlayer client:load runs={heroRuns} />
+        </div>
+      </section>
+
+      <PipelineStory client:load />
+
+      <section class="section" id="automations">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <h2>Automations I have built</h2>
+            <p>
+              Lead generation, onboarding, email infrastructure and tracking. Each one is listed in the order it
+              runs, with a small diagram of what it does.
+            </p>
+          </div>
+          <div class="auto-grid">
+            {
+              automations.map((item) => (
+                <article class="auto-card reveal">
+                  <div class="auto-art">
+                    <Glyph kind={item.art} />
+                  </div>
+                  <h3>{item.title}</h3>
+                  <p class="auto-summary">{item.summary}</p>
+                  <ol class="steps">
+                    {item.steps.map((step) => (
+                      <li>
+                        <span>{step}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <ul class="chips" aria-label="Tools used">
+                    {item.tools.map((tool) => (
+                      <li class="chip">{tool}</li>
+                    ))}
+                  </ul>
+                </article>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="platforms">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <h2>Operations platforms</h2>
+            <p>
+              Custom software for service businesses, built during my time at Growth Bridge Solutions. Each system
+              puts AI on the repetitive work and keeps a person on the approval.
+            </p>
+          </div>
+          <div class="platforms">
+            {
+              platforms.map((item) => (
+                <article class="platform reveal">
+                  <div>
+                    <h3>{item.title}</h3>
+                    <p class="platform-what">{item.what}</p>
+                    <ul class="chips" aria-label="Stack and integrations">
+                      {item.stack.map((tool) => (
+                        <li class="chip">{tool}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <ul class="features">
+                    {item.features.map((feature) => (
+                      <li>
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="projects">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <h2>Personal projects</h2>
+            <p>Built for myself or for practice, outside client work.</p>
+          </div>
+          <div class="auto-grid">
+            {
+              personalProjects.map((item) => (
+                <article class="auto-card reveal">
+                  <div class="auto-art">
+                    <Glyph kind={item.art} />
+                  </div>
+                  <header>
+                    <h3>{item.title}</h3>
+                    <p class="project-kind">{item.kind}</p>
+                  </header>
+                  <p class="auto-summary">{item.summary}</p>
+                  {item.steps ? (
+                    <ol class="steps">
+                      {item.steps.map((step) => (
+                        <li>
+                          <span>{step}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <ul class="features">
+                      {(item.points ?? []).map((point) => (
+                        <li>
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {item.file && (
+                    <a class="file-link" href={item.file} download>
+                      Get the workflow file
+                    </a>
+                  )}
+                  <ul class="chips" aria-label="Tools used">
+                    {item.tools.map((tool) => (
+                      <li class="chip">{tool}</li>
+                    ))}
+                  </ul>
+                </article>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="method">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <h2>How I work</h2>
+          </div>
+          <ol class="method">
+            {
+              method.map((item) => (
+                <li class="reveal">
+                  <h3>{item.title}</h3>
+                  <p>{item.body}</p>
+                </li>
+              ))
+            }
+          </ol>
+          <div class="demo reveal">
+            <div class="demo-copy">
+              <h3>Send a lead through it</h3>
+              <p>
+                Watch one lead travel from trigger to outcome. Then break the next run to see the retry and the team
+                alert.
+              </p>
+            </div>
+            <SignalGraph client:visible />
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="toolbox">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <h2>Toolbox</h2>
+          </div>
+          <div class="toolbox">
+            {
+              toolbox.map((group) => (
+                <div class="reveal">
+                  <h3>{group.group}</h3>
+                  <ul class="chips">
+                    {group.items.map((tool) => (
+                      <li class="chip">{tool}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="experience">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <h2>Experience</h2>
+          </div>
+          <div class="roles">
+            {
+              experience.map((job) => (
+                <article class="role reveal">
+                  <p class="role-dates">
+                    {job.dates}
+                    {job.place && <br />}
+                    {job.place}
+                  </p>
+                  <div>
+                    <h3>{job.role}</h3>
+                    <p class="role-company">{job.company}</p>
+                    <ul>
+                      {job.points.map((point) => (
+                        <li>{point}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </article>
+              ))
+            }
+          </div>
+          <p class="education reveal">
+            <strong>{education.degree}</strong>, {education.school}.
+          </p>
+        </div>
+      </section>
+
+      <section class="contact" id="contact">
+        <div class="wrap">
+          <div class="contact-card reveal">
+            <h2>Have a process that still runs by hand?</h2>
+            <p>Email me and tell me how it works today. I will reply with how I would automate it.</p>
+            <div class="contact-actions">
+              <a class="btn btn-primary" href={`mailto:${person.email}`}>Email Daniyal</a>
+              <button class="btn btn-ghost" type="button" id="copy-email" data-email={person.email}>
+                Copy email address
+              </button>
+            </div>
+            <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
+            <div class="contact-links">
+              <a href={`mailto:${person.email}`}>{person.email}</a>
+              <a href={person.github} rel="noopener">GitHub</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer-inner">
+        <p>{person.name}. {person.location}.</p>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (function () {
+        var root = document.documentElement;
+
+        function save(key, value) {
+          try {
+            localStorage.setItem(key, value);
+          } catch (e) {}
+        }
+
+        var themeBtn = document.getElementById('theme-toggle');
+        themeBtn.addEventListener('click', function () {
+          var dark = root.dataset.theme === 'dark';
+          if (dark) delete root.dataset.theme;
+          else root.dataset.theme = 'dark';
+          save('theme', dark ? 'light' : 'dark');
+        });
+
+        var copyBtn = document.getElementById('copy-email');
+        var copyStatus = document.getElementById('copy-status');
+        copyBtn.addEventListener('click', function () {
+          var email = copyBtn.dataset.email;
+          if (!navigator.clipboard) {
+            copyStatus.textContent = 'Copy did not work in this browser. The address is ' + email + '.';
+            return;
+          }
+          navigator.clipboard.writeText(email).then(
+            function () {
+              copyStatus.textContent = 'Email address copied: ' + email;
+            },
+            function () {
+              copyStatus.textContent = 'Copy did not work. The address is ' + email + '.';
+            }
+          );
+        });
+
+        var cards = document.querySelectorAll('.auto-card');
+        if ('IntersectionObserver' in window) {
+          var cardWatch = new IntersectionObserver(
+            function (entries) {
+              entries.forEach(function (entry) {
+                if (entry.isIntersecting) entry.target.setAttribute('data-live', '');
+                else entry.target.removeAttribute('data-live');
+              });
+            },
+            { threshold: 0.3 }
+          );
+          cards.forEach(function (card) {
+            cardWatch.observe(card);
+          });
+        } else {
+          cards.forEach(function (card) {
+            card.setAttribute('data-live', '');
+          });
+        }
+
+      })();
+    </script>
+  </body>
+</html>

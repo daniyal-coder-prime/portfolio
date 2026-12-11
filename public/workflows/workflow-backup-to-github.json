@@ -1,0 +1,249 @@
+{
+  "name": "Workflow backup to GitHub",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Workflow backup to GitHub\nEvery night, reads all workflows from this n8n instance and commits the new or changed ones to a GitHub repository, one JSON file each. Posts a one-line summary to Discord when something was committed.\n\n**Set up**\n1. *List workflows*: replace the host, and add a Header Auth credential, name `X-N8N-API-KEY`, value your n8n API key.\n2. *Get current file* and *Commit file*: replace OWNER/REPO, and add a Header Auth credential, name `Authorization`, value `Bearer <GitHub token with contents write>`.\n3. *Post to Discord*: paste your Discord webhook URL.\n\nUp to 250 workflows per run.",
+        "width": 520,
+        "height": 360
+      },
+      "id": "d37ac335-39f1-48cf-9b4f-390831119520",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 2
+            }
+          ]
+        }
+      },
+      "id": "dc8a9359-43de-43e2-a21a-ffd96412042e",
+      "name": "Every night 2am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "https://YOUR-N8N-HOST/api/v1/workflows",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "250"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "61dabe13-7bcd-4dc2-8e5e-8ac0c89e144d",
+      "name": "List workflows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One file per workflow, named so renames do not create duplicates.\nconst response = $input.first().json;\nconst workflows = response.data || [];\n\nreturn workflows.map((wf) => {\n  const slug = String(wf.name || 'workflow')\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, '-')\n    .replace(/^-+|-+$/g, '')\n    .slice(0, 60) || 'workflow';\n  const clean = { name: wf.name, nodes: wf.nodes, connections: wf.connections, settings: wf.settings };\n  const content = Buffer.from(JSON.stringify(clean, null, 2) + '\\n').toString('base64');\n  return { json: { name: wf.name, path: `workflows/${slug}-${wf.id}.json`, content } };\n});"
+      },
+      "id": "13142a27-1a1a-42db-84e8-a963b4cfd5f6",
+      "name": "One file per workflow",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "=https://api.github.com/repos/OWNER/REPO/contents/{{ $json.path }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "78934a27-5149-4656-ac50-42ba2b534b2a",
+      "name": "Get current file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Commit only the workflows that are new or different from what GitHub has.\nconst files = $('One file per workflow').all();\nconst current = $input.all();\nconst out = [];\n\ncurrent.forEach((item, i) => {\n  const file = files[i].json;\n  const existing = item.json || {};\n  const old = typeof existing.content === 'string' ? existing.content.replace(/\\n/g, '') : null;\n  if (old === file.content) return;\n  out.push({\n    json: {\n      ...file,\n      sha: existing.sha,\n      message: `${existing.sha ? 'Update' : 'Add'} ${file.name}`,\n    },\n  });\n});\n\nreturn out;"
+      },
+      "id": "68920cc3-d464-4efc-aac0-73d34945fa70",
+      "name": "Changed or new?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "PUT",
+        "url": "=https://api.github.com/repos/OWNER/REPO/contents/{{ $json.path }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $json.message, content: $json.content, sha: $json.sha }) }}",
+        "options": {}
+      },
+      "id": "d419c46b-a2cd-4643-b42e-46762cfe25ac",
+      "name": "Commit file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const commits = $input.all().length;\nreturn [{ json: { content: `n8n backup: ${commits} workflow file${commits === 1 ? '' : 's'} committed.` } }];"
+      },
+      "id": "d87e7f75-c8f2-4e63-aac8-a8924692d126",
+      "name": "Summarise run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://discord.com/api/webhooks/REPLACE/WITH-YOUR-WEBHOOK",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: $json.content }) }}",
+        "options": {}
+      },
+      "id": "641c7ba1-c549-4ede-a362-0a6ba84e75d2",
+      "name": "Post to Discord",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every night 2am": {
+      "main": [
+        [
+          {
+            "node": "List workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List workflows": {
+      "main": [
+        [
+          {
+            "node": "One file per workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One file per workflow": {
+      "main": [
+        [
+          {
+            "node": "Get current file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get current file": {
+      "main": [
+        [
+          {
+            "node": "Changed or new?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Changed or new?": {
+      "main": [
+        [
+          {
+            "node": "Commit file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Commit file": {
+      "main": [
+        [
+          {
+            "node": "Summarise run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarise run": {
+      "main": [
+        [
+          {
+            "node": "Post to Discord",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
